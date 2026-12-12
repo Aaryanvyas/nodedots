@@ -30,7 +30,7 @@ with it, with the evidence.
 | Requirements | Node.js 22+ and Git; release checks on Linux, macOS, and Windows |
 | How it reads code | TypeScript compiler; resolves `tsconfig.json` and `jsconfig.json` paths |
 | Output | Text, JSON, Markdown, GitHub annotations; optional `--fail-on` policies |
-| Current version | `nodedots` 0.2.0 on npm |
+| Current version | `nodedots` 0.3.0 on npm |
 | Early access | Hosted pull request reports, AI change verification, automatic reviews |
 | Planned | Software memory, architecture drift |
 
