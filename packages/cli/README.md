@@ -53,6 +53,20 @@ Terminal and JSON reports include evidence, severity, coverage, skipped files, a
 
 Coverage requirements take precedence over severity gates. Uncertain hypotheses are excluded from finding gates. These flags are opt-in: the CLI does not install hooks, change branch protection, or replace tests and human review.
 
+## Rules
+
+Each finding is produced by one of the deterministic rules below (reported as `ruleId` in JSON output).
+
+| Rule ID | Trigger | Severity | Example |
+| --- | --- | --- | --- |
+| `API_METHOD_001` | A same-origin `fetch()` call uses an HTTP method that the matching Next.js route does not export. | `high` | `fetch("/api/users", { method: "DELETE" })` when `app/api/users/route.ts` only exports `GET` and `POST`. |
+| `API_ROUTE_001` | A same-origin `fetch("/...")` call targets a path with no matching parsed Next.js route. | `medium` | `fetch("/api/invoices")` after renaming or removing `app/api/invoices/route.ts`. |
+| `AUTH_BOUNDARY_001` | A change touches a file on an authentication or authorization boundary (`middleware`, `auth`, `session`, `permission`, or `role`). | `high` | Editing `src/middleware.ts` or `lib/auth.ts`, flagging it for manual review of session and access checks. |
+| `ENV_EXAMPLE_001` | A changed file introduces a new literal environment variable absent from `.env.example` (or `--env-example`). | `medium` | Adding `process.env.CLERK_SECRET_KEY` in `lib/auth.ts` without adding `CLERK_SECRET_KEY` to `.env.example`. |
+| `EXPORT_BREAKAGE_001` | A changed file removes or renames an export that another file still imports by name. | `high` | Removing `getCustomer` from `lib/billing.ts` while `app/checkout/page.tsx` still imports `{ getCustomer }`. |
+| `PRISMA_ENUM_001` | A string option list in code overlaps a parsed Prisma `enum` but disagrees with its allowed values. | `high` | Adding `OWNER` to `enum Role` in `prisma/schema.prisma` while a UI list still has `["ADMIN", "MEMBER"]`. |
+| `TEST_COVERAGE_001` | A non-framework file adds or modifies a runtime value export with no test file importing it. | `medium` (modified) / `low` (added) | Changing `calculateTax` in `lib/tax.ts` when no test file imports `lib/tax.ts`. |
+
 ## Local scope
 
 Deterministic analysis supports selected JavaScript/TypeScript and Prisma patterns and environment inventories. No external AI calls, source uploads, fetching, fixes, or repository-code execution. Git clean filters are not applied to local files. Local checks can examine public or private repositories you can access; hosted beta access rules are separate.
