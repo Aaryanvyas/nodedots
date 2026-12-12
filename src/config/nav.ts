@@ -57,7 +57,6 @@ export const navText = {
   openMenu: "Open navigation", closeMenu: "Close navigation", skip: "Skip to main content",
   planned: "Planned", tba: "TBA", liveSoon: "Early access", copyright: "NodeDots",
   tagline: "Connect the dots before you act.",
-  trademark: "Logos are trademarks of their respective owners. No affiliation or endorsement implied.",
 };
 export const githubProject = { label: "GitHub", repo: "xukobong/nodedots", href: "https://github.com/xukobong/nodedots", description: "NodeDots on GitHub (opens in a new tab)" } as const;
 export const allNavItems: readonly NavItem[] = [...navGroups.flatMap(group => group.items), ...directItems, ...Object.values(navActions)];
