@@ -5,6 +5,18 @@ export const metadata = pageMetadata("/resources/changelog", "NodeDots Changelog
 
 const releases = [
   {
+    version: "0.3.0",
+    date: "12 December 2026",
+    summary: "The first release with outside contributions. Thank you, Numxhaux and oladosuabayomi.",
+    notes: [
+      "Recognizes .mts and .cts files as TypeScript source, and .test or .spec files with those extensions as tests.",
+      "Detects environment variables read through Bun.env and Deno.env.get().",
+      "Finds the env inventory without a flag: the first of .env.example, .env.sample, .env.template, .env.local.example, and .env.defaults at the repository root.",
+      "Documents each rule ID in the CLI README, with its trigger, severity, and an example.",
+      "The GitHub Action runs 0.3.0 by default.",
+    ],
+  },
+  {
     version: "0.2.0",
     date: "10 December 2026",
     summary: "First public release.",
