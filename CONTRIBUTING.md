@@ -16,11 +16,25 @@ There is no CLA or sign-up. If you can run Node and Git, you can contribute.
 - **Pick up an issue** labeled
   [`good first issue`](https://github.com/xukobong/nodedots/labels/good%20first%20issue)
   or [`help wanted`](https://github.com/xukobong/nodedots/labels/help%20wanted).
-  Comment that you're taking it so nobody duplicates the work.
+  Claim it first (see below).
 - **Improve the docs** where something confused you.
 
 For anything larger than a small fix, open an issue first so we can agree on
 the approach before you spend time on it.
+
+### Claim an issue before you start
+
+Two people fixing the same issue means one of them wasted their time. To avoid
+that:
+
+1. Comment on the issue that you're taking it. We'll assign it to you.
+2. Skip issues that are already assigned, or that someone claimed in the last
+   week. Pick another, or ask in the issue whether help is wanted.
+3. If you claimed an issue and can't finish it, say so in the issue so someone
+   else can pick it up. A claim with no update for a week is open again.
+
+A pull request for an issue someone else has claimed will usually be closed in
+favor of theirs.
 
 ## Set up
 
