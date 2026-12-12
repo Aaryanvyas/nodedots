@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0 (2026-12-12)
+
+The first release with outside contributions. Thank you, @Numxhaux and @oladosuabayomi.
+
+- Recognizes `.mts` and `.cts` files as TypeScript source, and `.test`/`.spec` files with those extensions as tests (#9).
+- Detects environment variables read through `Bun.env.KEY`, `Bun.env["KEY"]`, destructuring from `Bun.env`, and `Deno.env.get("KEY")` (#20).
+- Finds the env inventory without a flag: the first of `.env.example`, `.env.sample`, `.env.template`, `.env.local.example`, and `.env.defaults` at the repository root. Findings name the file that was used. `--env-example PATH` still takes priority, and an explicit path that is missing is reported instead of falling back to `.env.sample` (#21).
+- `.env.template`, `.env.local.example`, and `.env.defaults` are now read as inventories. Earlier versions skipped them as private configuration.
+- The README documents each rule ID with its trigger, severity, and an example (#23).
+
 ## 0.2.0 (2026-12-10)
 
 First public release.
