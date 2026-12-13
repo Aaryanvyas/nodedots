@@ -316,9 +316,50 @@ export function testCoverageRule(ctx: RuleContext): RuleResult {
 export function exportBreakageRule(
   ctx: RuleContext,
   resolve: (from: string, specifier: string) => string | null,
+  isLocal: (from: string, specifier: string) => boolean = (_from, specifier) =>
+    specifier.startsWith("."),
 ): RuleResult {
   const findings: Finding[] = [];
   const unknown: UnknownItem[] = [];
+
+  // Star re-export edges (barrel -> modules it re-exports), resolved once.
+  const starTargets = new Map<string, { specifier: string; resolved: string | null }[]>();
+  for (const [filePath, file] of ctx.head) {
+    if (file.starReexports.length > 0) {
+      starTargets.set(
+        filePath,
+        file.starReexports.map((re) => ({ specifier: re.specifier, resolved: resolve(filePath, re.specifier) })),
+      );
+    }
+  }
+  // Modules reachable from `start` through star barrels, cycle-safe; an
+  // edge that resolves nowhere marks the barrel unresolved.
+  const closures = new Map<string, { modules: Set<string>; unresolved: boolean }>();
+  const closureOf = (start: string): { modules: Set<string>; unresolved: boolean } => {
+    let closure = closures.get(start);
+    if (closure) return closure;
+    const modules = new Set<string>();
+    let unresolved = false;
+    const seen = new Set([start]);
+    const stack = [start];
+    while (stack.length > 0) {
+      const current = stack.pop() as string;
+      for (const { specifier, resolved: target } of starTargets.get(current) ?? []) {
+        if (target === null) {
+          // A package re-export ("zod", "@prisma/client") cannot name a repo
+          // file, so it never makes a barrel unresolved; only local ones do.
+          if (isLocal(current, specifier)) unresolved = true;
+        } else if (!seen.has(target)) {
+          seen.add(target);
+          modules.add(target);
+          stack.push(target);
+        }
+      }
+    }
+    closure = { modules, unresolved };
+    closures.set(start, closure);
+    return closure;
+  };
   for (const change of ctx.changes) {
     const baseFile = ctx.base.get(change.path);
     if (!baseFile || baseFile.exports.length === 0) continue;
@@ -333,11 +374,35 @@ export function exportBreakageRule(
     for (const [importerPath, importer] of ctx.head) {
       if (importerPath === change.path) continue;
       for (const named of importer.namedImports) {
-        if (resolve(importerPath, named.specifier) !== change.path) continue;
+        const resolved = resolve(importerPath, named.specifier);
+        let viaBarrel: Set<string> | null = null;
+        let barrelUnresolved = false;
+        if (resolved !== change.path && resolved) {
+          const closure = closureOf(resolved);
+          if (closure.modules.has(change.path)) viaBarrel = closure.modules;
+          else if (closure.unresolved) barrelUnresolved = true;
+        }
+        if (resolved !== change.path && !viaBarrel) {
+          const importsRemoved =
+            named.names.includes("*") || named.names.some((name) => removed.includes(name));
+          if (barrelUnresolved && importsRemoved) inconclusive.push({ path: importerPath, line: named.line });
+          continue;
+        }
         if (named.names.includes("*") || named.names.length === 0) {
           inconclusive.push({ path: importerPath, line: named.line });
         } else {
-          const hit = named.names.filter((name) => removed.includes(name));
+          const hit = named.names.filter(
+            (name) =>
+              removed.includes(name) &&
+              !(viaBarrel &&
+                // The barrel's own exports (explicit re-exports, own declarations) and
+                // every other module behind it still provide the name.
+                [resolved as string, ...viaBarrel].some(
+                  (other) =>
+                    other !== change.path &&
+                    (ctx.head.get(other)?.exports ?? []).some((exp) => importName(exp) === name),
+                )),
+          );
           if (hit.length > 0) conclusive.push({ path: importerPath, line: named.line, names: hit });
         }
       }

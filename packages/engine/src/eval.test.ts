@@ -10,6 +10,9 @@ import {
   apiContracts,
   authMigration,
   envVar,
+  exportBarrel,
+  exportBarrelStillProvided,
+  exportBarrelUnresolved,
   exportRename,
   importChain,
   manyUntested,
@@ -52,6 +55,24 @@ const CASES: EvalCase[] = [
     allowedHigh: [],
   },
   {
+    name: "export-barrel",
+    input: exportBarrel,
+    expected: ["EXPORT_BREAKAGE_001"],
+    allowedHigh: [],
+  },
+  {
+    name: "export-barrel-still-provided",
+    input: exportBarrelStillProvided,
+    expected: [],
+    allowedHigh: [],
+  },
+  {
+    name: "export-barrel-unresolved",
+    input: exportBarrelUnresolved,
+    expected: [],
+    allowedHigh: [],
+  },
+  {
     name: "api-contracts",
     input: apiContracts,
     expected: ["API_METHOD_001", "API_ROUTE_001"],
@@ -90,6 +111,11 @@ describe("fixture eval", () => {
       ).toEqual([]);
     });
   }
+
+  it("export-barrel-unresolved: an unresolvable barrel is unknown, not silent", async () => {
+    const report = await analyze(exportBarrelUnresolved());
+    expect(report.unknown.length).toBeGreaterThan(0);
+  });
 
   it("caps published output on the noisy fixture", async () => {
     const report = await analyze(manyUntested(25));

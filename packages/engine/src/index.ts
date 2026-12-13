@@ -240,7 +240,11 @@ export async function analyze(input: AnalysisInput, options: AnalyzeOptions = {}
     apiRouteRule(ctx),
     apiMethodRule(ctx),
     testCoverageRule(ctx),
-    exportBreakageRule(ctx, (from, specifier) => resolver.resolve(from, specifier)),
+    exportBreakageRule(
+      ctx,
+      (from, specifier) => resolver.resolve(from, specifier),
+      (from, specifier) => resolver.isLocal(from, specifier),
+    ),
     prismaEnumRule(ctx),
     authBoundaryRule(ctx),
   ];

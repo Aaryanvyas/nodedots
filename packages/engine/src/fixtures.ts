@@ -173,6 +173,128 @@ export default function Page() {
   };
 }
 
+export function exportBarrel(): AnalysisInput {
+  return toInput(
+    [
+      {
+        path: "lib/a.ts",
+        base: "export const one = 1;\nexport const two = 2;\n",
+        head: "export const one = 1;\n",
+      },
+      {
+        path: "lib/index.ts",
+        base: 'export * from "./a";\n',
+        head: 'export * from "./a";\n',
+      },
+      {
+        path: "lib/middle.ts",
+        base: 'export * from "./index";\n',
+        head: 'export * from "./index";\n',
+      },
+    ],
+    [
+      {
+        path: "app/page.tsx",
+        content: `import { two } from "../lib";
+
+export default function Page() {
+  return two;
+}
+`,
+      },
+      {
+        path: "app/other.tsx",
+        content: `import { two } from "../lib/middle";
+
+export default function Page() {
+  return two;
+}
+`,
+      },
+    ],
+  );
+}
+
+export function exportBarrelStillProvided(): AnalysisInput {
+  return toInput(
+    [
+      {
+        path: "lib/a.ts",
+        base: "export const one = 1;\nexport const two = 2;\n",
+        head: "export const one = 1;\n",
+      },
+      {
+        path: "lib/b.ts",
+        base: "export const two = 20;\n",
+        head: "export const two = 20;\n",
+      },
+      {
+        path: "lib/index.ts",
+        base: 'export * from "./a";\nexport { two } from "./b";\nexport * from "./cycle";\n',
+        head: 'export * from "./a";\nexport { two } from "./b";\nexport * from "./cycle";\n',
+      },
+      {
+        path: "lib/cycle.ts",
+        base: 'export * from "./index";\n',
+        head: 'export * from "./index";\n',
+      },
+      {
+        path: "lib/middle.ts",
+        base: 'export * from "./index";\n',
+        head: 'export * from "./index";\n',
+      },
+    ],
+    [
+      {
+        path: "app/page.tsx",
+        content: `import { two } from "../lib";
+
+export default function Page() {
+  return two;
+}
+`,
+      },
+      {
+        path: "app/other.tsx",
+        content: `import { two } from "../lib/middle";
+
+export default function Page() {
+  return two;
+}
+`,
+      },
+    ],
+  );
+}
+
+export function exportBarrelUnresolved(): AnalysisInput {
+  return toInput(
+    [
+      {
+        path: "lib/a.ts",
+        base: "export const one = 1;\nexport const two = 2;\n",
+        head: "export const one = 1;\n",
+      },
+      {
+        path: "lib/index.ts",
+        base: 'export * from "./missing";\n',
+        head: 'export * from "./missing";\n',
+      },
+    ],
+    [
+      {
+        path: "app/page.tsx",
+        content: `import { two } from "../lib";
+
+export default function Page() {
+  return two;
+}
+`,
+      },
+    ],
+  );
+}
+
 export function apiContracts(): AnalysisInput {
   return toInput(
     [

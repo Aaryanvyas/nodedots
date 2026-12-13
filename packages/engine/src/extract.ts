@@ -82,10 +82,17 @@ export interface PrismaEnum {
   line: number;
 }
 
+export interface StarReexport {
+  specifier: string;
+  line: number;
+}
+
 export interface ExtractedFile {
   path: string;
   imports: ImportRef[];
   namedImports: NamedImport[];
+  /** `export * from "..."` targets: names flow through this file unchanged. */
+  starReexports: StarReexport[];
   exports: ExportDef[];
   envRefs: EnvRef[];
   fetches: FetchCall[];
@@ -311,6 +318,7 @@ function emptyExtraction(path: string): ExtractedFile {
     path,
     imports: [],
     namedImports: [],
+    starReexports: [],
     exports: [],
     envRefs: [],
     fetches: [],
@@ -331,7 +339,7 @@ export function extractFile(path: string, content: string): ExtractedFile {
   if (kind === null) return result;
   const source = parseSource(path, content, kind);
   const line = (node: ts.Node) => source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
-  const { imports, namedImports, exports, envRefs, fetches, optionLists, dynamicLines, testNames } = result;
+  const { imports, namedImports, starReexports, exports, envRefs, fetches, optionLists, dynamicLines, testNames } = result;
 
   const locals = localDeclarations(source);
   const addExport = (
@@ -380,7 +388,11 @@ export function extractFile(path: string, content: string): ExtractedFile {
       const specifier = statement.moduleSpecifier === undefined ? null : literalText(statement.moduleSpecifier);
       if (specifier !== null) imports.push({ specifier, line: line(statement), dynamic: false });
       const clause = statement.exportClause;
-      if (clause === undefined) return;
+      if (clause === undefined) {
+        // `export * from "./x"`: every name of ./x flows through this file.
+        if (specifier !== null) starReexports.push({ specifier, line: line(statement) });
+        return;
+      }
       if (ts.isNamespaceExport(clause)) {
         addExport(moduleName(clause.name), statement, { kind: "reexport" });
         return;
