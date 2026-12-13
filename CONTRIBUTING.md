@@ -107,6 +107,20 @@ src/app, src/components  The website (nodedots.com)
 - Tests pass on Node 22. CI also runs them on 24 and 26, and on macOS and
   Windows.
 
+## Get credited
+
+Every merged pull request is credited by name in the
+[changelog](packages/cli/CHANGELOG.md). We'd also like to celebrate
+contributors on X. Two optional ways to help with that, neither of which affects
+whether a pull request is merged:
+
+- **Star the repository.** Stars are how developers find new tools, so each one
+  helps NodeDots get noticed.
+- **Follow [@nodedots](https://x.com/nodedots) and
+  [@xukobong](https://x.com/xukobong) on X**, and mention us when you share your
+  work. Put your X handle in your pull request so we can tag you when we post
+  about it.
+
 ## Reporting a security issue
 
 Please don't open a public issue for a vulnerability.
