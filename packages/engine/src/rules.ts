@@ -161,6 +161,12 @@ export function apiRouteRule(ctx: RuleContext): RuleResult {
   return { outcome: findings.length > 0 ? "violated" : "satisfied", findings, unknown: [] };
 }
 
+function isMethodHandled(methods: string[], method: string): boolean {
+  if (methods.length === 0 || method === "OPTIONS") return true;
+  if (methods.includes(method)) return true;
+  return method === "HEAD" && methods.includes("GET");
+}
+
 /**
  * API_METHOD_001 — a fetched method the resolved route does not export.
  * Two grounded contracts disagree in the same resolved context: Conflict.
@@ -172,7 +178,7 @@ export function apiMethodRule(ctx: RuleContext): RuleResult {
       if (!fetch.url.startsWith("/") || fetch.method === null) continue;
       for (const route of ctx.routes) {
         if (!matchRoute(route.route, fetch.url)) continue;
-        if (route.methods.length === 0 || route.methods.includes(fetch.method)) continue;
+        if (isMethodHandled(route.methods, fetch.method)) continue;
         findings.push({
           fingerprint: fingerprint("API_METHOD_001", `${path}:${fetch.url}:${fetch.method}`),
           ruleId: "API_METHOD_001",

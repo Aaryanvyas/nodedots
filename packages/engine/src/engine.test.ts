@@ -180,6 +180,44 @@ describe("API contracts (rule family 2)", () => {
     const route = report.missing.find((item) => item.ruleId === "API_ROUTE_001");
     expect(route?.title).toContain("/api/ghost");
   });
+
+  it("treats HEAD as handled when GET or HEAD is exported, and always treats OPTIONS as handled", async () => {
+    const report = await analyze(
+      {
+        files: [
+          {
+            path: "app/api/users/route.ts",
+            content: "export async function GET() { return new Response(); }\n",
+          },
+          {
+            path: "app/api/ping/route.ts",
+            content: "export async function HEAD() { return new Response(); }\n",
+          },
+          {
+            path: "app/api/submit/route.ts",
+            content: "export async function POST() { return new Response(); }\n",
+          },
+        ],
+        changes: [
+          {
+            path: "lib/client.ts",
+            base: null,
+            head: [
+              'fetch("/api/users", { method: "HEAD" });',
+              'fetch("/api/users", { method: "OPTIONS" });',
+              'fetch("/api/ping", { method: "HEAD" });',
+              'fetch("/api/submit", { method: "OPTIONS" });',
+              'fetch("/api/submit", { method: "HEAD" });',
+            ].join("\n"),
+          },
+        ],
+      },
+      { enrichment: false },
+    );
+    const methodFindings = report.conflicting.filter((item) => item.ruleId === "API_METHOD_001");
+    expect(methodFindings).toHaveLength(1);
+    expect(methodFindings[0]?.title).toContain("HEAD /api/submit");
+  });
 });
 
 describe("unknowns and budgets", () => {
