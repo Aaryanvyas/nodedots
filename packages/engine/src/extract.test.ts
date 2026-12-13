@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { analyze } from "./index";
-import { extractFile, extractRoute, matchRoute } from "./extract";
+import { extractFile, extractRoute, matchRoute, toRoutePattern } from "./extract";
 
 describe("extractFile", () => {
   it("ignores code that only appears in comments, strings, and templates", () => {
@@ -217,6 +217,52 @@ describe("extractRoute", () => {
     expect(route?.route).toBe("/api/items/:id");
     expect(route?.methods).toEqual(["GET", "POST", "PUT"]);
     expect(route?.methodLines).toEqual({ GET: 2, POST: 3, PUT: 4 });
+  });
+
+  it("matches single dynamic, catch-all, and optional catch-all route segments", async () => {
+    const single = toRoutePattern("app/api/items/[id]/route.ts");
+    const catchAll = toRoutePattern("app/api/files/[...path]/route.ts");
+    const optionalCatchAll = toRoutePattern("app/api/docs/[[...slug]]/route.ts");
+
+    expect(single).toBe("/api/items/:id");
+    expect(catchAll).toBe("/api/files/:path+");
+    expect(optionalCatchAll).toBe("/api/docs/:slug*");
+
+    expect(matchRoute(single!, "/api/items/123")).toBe(true);
+    expect(matchRoute(single!, "/api/items")).toBe(false);
+    expect(matchRoute(single!, "/api/items/123/extra")).toBe(false);
+
+    expect(matchRoute(catchAll!, "/api/files")).toBe(false);
+    expect(matchRoute(catchAll!, "/api/files/a")).toBe(true);
+    expect(matchRoute(catchAll!, "/api/files/a/b/c")).toBe(true);
+    expect(matchRoute(catchAll!, "/api/other/a/b")).toBe(false);
+
+    expect(matchRoute(optionalCatchAll!, "/api/docs")).toBe(true);
+    expect(matchRoute(optionalCatchAll!, "/api/docs/intro")).toBe(true);
+    expect(matchRoute(optionalCatchAll!, "/api/docs/guides/setup")).toBe(true);
+    expect(matchRoute(optionalCatchAll!, "/api")).toBe(false);
+
+    const report = await analyze(
+      {
+        files: [
+          { path: "app/api/files/[...path]/route.ts", content: "export async function GET() {}\n" },
+          { path: "app/api/docs/[[...slug]]/route.ts", content: "export async function GET() {}\n" },
+        ],
+        changes: [
+          {
+            path: "lib/client.ts",
+            base: null,
+            head: [
+              'fetch("/api/files/a/b");',
+              'fetch("/api/docs");',
+              'fetch("/api/docs/guides/setup");',
+            ].join("\n"),
+          },
+        ],
+      },
+      { enrichment: false },
+    );
+    expect(report.missing.filter((item) => item.ruleId === "API_ROUTE_001")).toHaveLength(0);
   });
 });
 

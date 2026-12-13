@@ -581,7 +581,7 @@ export function parsePrisma(path: string, content: string): { models: PrismaMode
 
 const APP_ROUTE_FILE = /(^|\/)app\/(?:(.+?)\/)?(page|route|layout|loading|error)\.(tsx?|jsx?|mdx?)$/;
 
-/** Map Next.js App Router files to route patterns (`[id]` → `:id`). */
+/** Map Next.js App Router files to route patterns (`[id]` → `:id`, `[...s]` → `:s+`, `[[...s]]` → `:s*`). */
 export function toRoutePattern(path: string): string | null {
   const match = APP_ROUTE_FILE.exec(path.replace(/\\/g, "/"));
   if (!match) return null;
@@ -591,8 +591,12 @@ export function toRoutePattern(path: string): string | null {
     .filter(Boolean)
     .filter((segment) => !(segment.startsWith("(") && segment.endsWith(")")))
     .map((segment) => {
-      const dynamic = /^\[(\.\.\.)?([^\]]+)\]$/.exec(segment);
-      return dynamic?.[2] ? `:${dynamic[2]}` : segment;
+      const optionalCatchAll = /^\[\[\.\.\.([^\]]+)\]\]$/.exec(segment);
+      if (optionalCatchAll?.[1]) return `:${optionalCatchAll[1]}*`;
+      const catchAll = /^\[\.\.\.([^\]]+)\]$/.exec(segment);
+      if (catchAll?.[1]) return `:${catchAll[1]}+`;
+      const dynamic = /^\[([^\]]+)\]$/.exec(segment);
+      return dynamic?.[1] ? `:${dynamic[1]}` : segment;
     });
   return `/${segments.join("/")}`;
 }
@@ -637,14 +641,29 @@ export function extractRoute(path: string, content: string): RouteDef | null {
 
 /**
  * Match a fetched URL against a route pattern. Query strings and hashes are
- * ignored; `:param` segments match any single path segment, and a URL
- * segment built from a template substitution (`${}`) matches any pattern
- * segment because its runtime value is unknown.
+ * ignored; `:param` segments match any single path segment, `:param+` matches
+ * one or more trailing segments, `:param*` matches zero or more trailing
+ * segments, and a URL segment built from a template substitution (`${}`)
+ * matches any pattern segment because its runtime value is unknown.
  */
 export function matchRoute(pattern: string, url: string): boolean {
   const clean = url.split("?")[0]?.split("#")[0] ?? url;
   const patternSegments = pattern.split("/").filter(Boolean);
   const urlSegments = clean.split("/").filter(Boolean);
+  const last = patternSegments[patternSegments.length - 1];
+  const isOptionalCatchAll = last !== undefined && last.startsWith(":") && last.endsWith("*");
+  const isCatchAll = last !== undefined && last.startsWith(":") && last.endsWith("+");
+
+  if (isOptionalCatchAll || isCatchAll) {
+    const prefix = patternSegments.slice(0, -1);
+    const minLength = isCatchAll ? prefix.length + 1 : prefix.length;
+    if (urlSegments.length < minLength) return false;
+    return prefix.every(
+      (segment, index) =>
+        segment.startsWith(":") || segment === urlSegments[index] || (urlSegments[index] ?? "").includes("${}"),
+    );
+  }
+
   if (patternSegments.length !== urlSegments.length) return false;
   return patternSegments.every(
     (segment, index) =>
