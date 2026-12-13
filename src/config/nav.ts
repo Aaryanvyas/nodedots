@@ -1,5 +1,5 @@
 export type NavStatus = "live" | "planned" | "tba";
-export type NavIcon = "code" | "report" | "check" | "terminal" | "memory" | "test" | "auth" | "database" | "api" | "graph" | "book" | "roadmap" | "history" | "article" | "question" | "shield" | "contact" | "info" | "price" | "x";
+export type NavIcon = "code" | "report" | "check" | "terminal" | "memory" | "test" | "auth" | "database" | "api" | "graph" | "book" | "roadmap" | "history" | "article" | "question" | "shield" | "contact" | "info" | "price" | "x" | "linkedin";
 export type NavGroupId = "product" | "use-cases" | "resources" | "company";
 export type NavItem = { id: string; label: string; href: string; description: string; icon: NavIcon; status: NavStatus; group: NavGroupId; category?: string; liveSoon?: boolean };
 export type NavGroup = { id: NavGroupId; label: string; items: readonly NavItem[] };
@@ -51,6 +51,7 @@ export const navActions = {
   join: item("join", "Get started", "/doc/pre-flight-cli", "Run your first check with the free CLI.", "terminal", "live", "company"),
   roadmap: item("whats-next", "Roadmap", "/vision", "What is available, in early access, and planned.", "roadmap", "live", "resources"),
   social: item("x", "Follow the story on X", "https://x.com/nodedots", "@nodedots on X (opens in a new tab)", "x", "live", "company"),
+  linkedin: item("linkedin", "Follow on LinkedIn", "https://www.linkedin.com/company/nodedots/", "NodeDots on LinkedIn (opens in a new tab)", "linkedin", "live", "company"),
 };
 export const navText = {
   brand: "NodeDots", home: "NodeDots home", navigation: "Main navigation", footer: "Footer navigation",
