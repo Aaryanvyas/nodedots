@@ -11,5 +11,6 @@ const paths: Record<IconName, string> = {
   question: "M9 8a3 3 0 1 1 4 3c-1 1-1 2-1 3m0 3v1", shield: "M12 3 3 7v6c0 5 9 9 9 9s9-4 9-9V7ZM8 12l3 3 5-6",
   contact: "M3 5h18v14H3ZM3 5l9 7 9-7", info: "M12 10v8m0-12v1", price: "M4 3h8l9 9-9 9-9-9V3ZM7 7h1",
   x: "M4 3h4l12 18h-4ZM20 3 4 21",
+  linkedin: "M4 4h16v16H4ZM8 11v5M8 8v.01M12 16v-5m0 2.5a2.5 2.5 0 0 1 5 0V16",
 };
 export function NavIcon({ name }: { name: IconName }) { return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>; }
