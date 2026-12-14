@@ -291,10 +291,15 @@ describe("extraction units", () => {
     expect(toRoutePattern("pages/api/index.ts")).toBe("/api");
     expect(toRoutePattern("pages/api/index/foo.ts")).toBe("/api/index/foo");
     expect(toRoutePattern("src/pages/api/users/[id].ts")).toBe("/api/users/:id");
-    expect(toRoutePattern("pages/api/docs/[...slug].mts")).toBe("/api/docs/:slug+");
-    expect(toRoutePattern("pages/api/docs/[[...slug]].mjs")).toBe("/api/docs/:slug*");
-    expect(toRoutePattern("pages/api/health.cjs")).toBe("/api/health");
-    expect(toRoutePattern("pages/api/ping.cts")).toBe("/api/ping");
+    expect(toRoutePattern("pages/api/docs/[...slug].mts")).toBeNull();
+    expect(toRoutePattern("pages/api/docs/[[...slug]].mjs")).toBeNull();
+    expect(toRoutePattern("pages/api/health.cjs")).toBeNull();
+    expect(toRoutePattern("pages/api/ping.cts")).toBeNull();
+    const extended = ["ts", "tsx", "js", "jsx", "mts", "cts", "mjs", "cjs"];
+    expect(toRoutePattern("pages/api/docs/[...slug].mts", extended)).toBe("/api/docs/:slug+");
+    expect(toRoutePattern("pages/api/docs/[[...slug]].mjs", extended)).toBe("/api/docs/:slug*");
+    expect(toRoutePattern("pages/api/health.cjs", extended)).toBe("/api/health");
+    expect(toRoutePattern("pages/api/ping.cts", extended)).toBe("/api/ping");
   });
 
   it("recognizes Pages Router API routes in analyze() without false API_ROUTE_001", async () => {
@@ -363,7 +368,7 @@ describe("extraction units", () => {
     expect(routeFindings.map((item) => item.title)).toEqual(["No route matches /api/foo"]);
   });
 
-  it("recognizes Pages Router API files with .mts/.mjs/.cts/.cjs extensions in analyze()", async () => {
+  it("ignores .mts/.mjs/.cts/.cjs routes without pageExtensions and recognizes them when configured", async () => {
     const clientContent = [
       'fetch("/api/health");',
       'fetch("/api/ping");',
@@ -371,18 +376,38 @@ describe("extraction units", () => {
       'fetch("/api/legacy");',
       'fetch("/api/nope");',
     ].join("\n");
-    const report = await analyze({
+    const routeFiles = [
+      { path: "pages/api/health.mts", content: "export default function handler() {}\n" },
+      { path: "pages/api/ping.mjs", content: "export default function handler() {}\n" },
+      { path: "pages/api/echo.cts", content: "export default function handler() {}\n" },
+      { path: "pages/api/legacy.cjs", content: "module.exports = function handler() {};\n" },
+      { path: "src/client.ts", content: clientContent },
+    ];
+    const defaultReport = await analyze({
+      files: routeFiles,
+      changes: [{ path: "src/client.ts", base: null, head: clientContent }],
+    }, { enrichment: false });
+    expect(defaultReport.missing.filter((item) => item.ruleId === "API_ROUTE_001").map((item) => item.title).sort()).toEqual([
+      "No route matches /api/echo",
+      "No route matches /api/health",
+      "No route matches /api/legacy",
+      "No route matches /api/nope",
+      "No route matches /api/ping",
+    ]);
+
+    const configuredReport = await analyze({
       files: [
-        { path: "pages/api/health.mts", content: "export default function handler() {}\n" },
-        { path: "pages/api/ping.mjs", content: "export default function handler() {}\n" },
-        { path: "pages/api/echo.cts", content: "export default function handler() {}\n" },
-        { path: "pages/api/legacy.cjs", content: "module.exports = function handler() {};\n" },
-        { path: "src/client.ts", content: clientContent },
+        {
+          path: "next.config.ts",
+          content: 'export default { pageExtensions: ["ts", "tsx", "mts", "mjs", "cts", "cjs"] };\n',
+        },
+        ...routeFiles,
       ],
       changes: [{ path: "src/client.ts", base: null, head: clientContent }],
     }, { enrichment: false });
-    const routeFindings = report.missing.filter((item) => item.ruleId === "API_ROUTE_001");
+    const routeFindings = configuredReport.missing.filter((item) => item.ruleId === "API_ROUTE_001");
     expect(routeFindings.map((item) => item.title)).toEqual(["No route matches /api/nope"]);
+    expect(configuredReport.unknown).toHaveLength(0);
   });
 
   it("treats a method-less Pages Router handler as handling any method", async () => {

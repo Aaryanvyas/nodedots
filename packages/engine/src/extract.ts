@@ -591,8 +591,320 @@ export function parsePrisma(path: string, content: string): { models: PrismaMode
   return { models, enums };
 }
 
-const APP_ROUTE_FILE = /(^|\/)app\/(?:(.+?)\/)?(page|route|layout|loading|error)\.(tsx?|jsx?|mts|cts|mjs|cjs|mdx?)$/;
-const PAGES_API_FILE = /(^|\/)pages\/api\/(.+)\.(?:tsx?|jsx?|mts|cts|mjs|cjs)$/;
+export const DEFAULT_NEXT_PAGE_EXTENSIONS = ["tsx", "ts", "jsx", "js"] as const;
+export const LEGACY_NEXT_PAGE_EXTENSIONS = [
+  "tsx",
+  "ts",
+  "jsx",
+  "js",
+  "mts",
+  "cts",
+  "mjs",
+  "cjs",
+] as const;
+
+export type NextPageExtensionsResult =
+  | { status: "default" }
+  | { status: "configured"; extensions: string[]; path: string }
+  | { status: "unreadable"; path: string; reason: string };
+
+const NEXT_CONFIG_FILE = /(^|\/)next\.config\.(?:js|ts|mjs|cjs|mts|cts)$/i;
+
+export function isNextConfigPath(path: string): boolean {
+  return NEXT_CONFIG_FILE.test(path.replace(/\\/g, "/"));
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function normalizePageExtensions(pageExtensions?: readonly string[]): string[] {
+  const source = pageExtensions ?? DEFAULT_NEXT_PAGE_EXTENSIONS;
+  const seen = new Set<string>();
+  const normalized: string[] = [];
+  for (const raw of source) {
+    const clean = raw.trim().replace(/^\.+/, "");
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    normalized.push(clean);
+  }
+  return normalized.sort((a, b) => b.length - a.length);
+}
+
+function routeFileMatchers(pageExtensions?: readonly string[]): {
+  appFile: RegExp;
+  appRouteFile: RegExp;
+  pagesApiFile: RegExp;
+} | null {
+  const normalized = normalizePageExtensions(pageExtensions);
+  if (normalized.length === 0) return null;
+  const extGroup = normalized.map(escapeRegExp).join("|");
+  return {
+    appFile: new RegExp(`(^|/)app/(?:(.+?)/)?(page|route|layout|loading|error)\\.(?:${extGroup})$`),
+    appRouteFile: new RegExp(`(^|/)route\\.(?:${extGroup})$`),
+    pagesApiFile: new RegExp(`(^|/)pages/api/(.+)\\.(?:${extGroup})$`),
+  };
+}
+
+function unwrapExpr(expr: ts.Expression): ts.Expression {
+  let current = expr;
+  while (
+    ts.isParenthesizedExpression(current) ||
+    ts.isAsExpression(current) ||
+    ts.isTypeAssertionExpression(current) ||
+    ts.isSatisfiesExpression(current) ||
+    ts.isNonNullExpression(current)
+  ) {
+    current = current.expression;
+  }
+  return current;
+}
+
+function staticPropertyName(name: ts.PropertyName): string | null {
+  const literal = literalText(name);
+  if (literal !== null) return literal;
+  if (ts.isIdentifier(name) || ts.isNumericLiteral(name)) return name.text;
+  return null;
+}
+
+function resolveIdentifierExpr(
+  expr: ts.Expression,
+  bindings: Map<string, ts.Expression>,
+  seen: Set<string>,
+): ts.Expression | null {
+  const unwrapped = unwrapExpr(expr);
+  if (!ts.isIdentifier(unwrapped)) return unwrapped;
+  if (seen.has(unwrapped.text)) return null;
+  const bound = bindings.get(unwrapped.text);
+  if (!bound) return null;
+  seen.add(unwrapped.text);
+  return resolveIdentifierExpr(bound, bindings, seen);
+}
+
+function extractStringArrayLiteral(
+  expr: ts.Expression,
+  bindings: Map<string, ts.Expression>,
+): string[] | null {
+  const resolved = resolveIdentifierExpr(expr, bindings, new Set());
+  if (!resolved || !ts.isArrayLiteralExpression(resolved)) return null;
+  const values: string[] = [];
+  for (const el of resolved.elements) {
+    const text = literalText(unwrapExpr(el));
+    if (text === null) return null;
+    const clean = text.trim().replace(/^\.+/, "");
+    if (!clean) return null;
+    values.push(clean);
+  }
+  return values.length > 0 ? values : null;
+}
+
+function extractPageExtensionsFromObject(
+  obj: ts.ObjectLiteralExpression,
+  bindings: Map<string, ts.Expression>,
+  path: string,
+  seenObjects: Set<ts.ObjectLiteralExpression>,
+): NextPageExtensionsResult {
+  if (seenObjects.has(obj)) {
+    return { status: "unreadable", path, reason: `Cyclic reference in ${path} cannot be read statically.` };
+  }
+  seenObjects.add(obj);
+
+  let found: string[] | null = null;
+  let unresolvedAfterFound = false;
+
+  for (const prop of obj.properties) {
+    if (ts.isSpreadAssignment(prop)) {
+      const target = resolveIdentifierExpr(prop.expression, bindings, new Set());
+      if (target && ts.isObjectLiteralExpression(target)) {
+        const inner = extractPageExtensionsFromObject(target, bindings, path, seenObjects);
+        if (inner.status === "unreadable") {
+          unresolvedAfterFound = true;
+          found = null;
+        } else if (inner.status === "configured") {
+          found = inner.extensions;
+          unresolvedAfterFound = false;
+        }
+      } else {
+        unresolvedAfterFound = true;
+        found = null;
+      }
+      continue;
+    }
+
+    if (ts.isShorthandPropertyAssignment(prop)) {
+      if (prop.name.text === "pageExtensions") {
+        const bound = bindings.get("pageExtensions");
+        const arr = bound ? extractStringArrayLiteral(bound, bindings) : null;
+        if (!arr) {
+          return {
+            status: "unreadable",
+            path,
+            reason: `pageExtensions in ${path} could not be read as a static array of string literals.`,
+          };
+        }
+        found = arr;
+        unresolvedAfterFound = false;
+      }
+      continue;
+    }
+
+    if (ts.isPropertyAssignment(prop)) {
+      const name = staticPropertyName(prop.name);
+      if (name === null) {
+        return {
+          status: "unreadable",
+          path,
+          reason: `Computed property in ${path} prevents reading pageExtensions statically.`,
+        };
+      }
+      if (name === "pageExtensions") {
+        const arr = extractStringArrayLiteral(prop.initializer, bindings);
+        if (!arr) {
+          return {
+            status: "unreadable",
+            path,
+            reason: `pageExtensions in ${path} could not be read as a static array of string literals.`,
+          };
+        }
+        found = arr;
+        unresolvedAfterFound = false;
+      }
+      continue;
+    }
+
+    if (ts.isMethodDeclaration(prop) || ts.isGetAccessorDeclaration(prop) || ts.isSetAccessorDeclaration(prop)) {
+      const name = staticPropertyName(prop.name);
+      if (name === null || name === "pageExtensions") {
+        return {
+          status: "unreadable",
+          path,
+          reason: `Dynamic pageExtensions accessor in ${path} cannot be read statically.`,
+        };
+      }
+    }
+  }
+
+  if (unresolvedAfterFound) {
+    return {
+      status: "unreadable",
+      path,
+      reason: `Spread in ${path} prevents reading pageExtensions statically.`,
+    };
+  }
+  if (found !== null) {
+    return { status: "configured", extensions: normalizePageExtensions(found), path };
+  }
+  return { status: "default" };
+}
+
+/**
+ * Statically inspect a Next.js config file (`next.config.{js,ts,mjs,cjs,mts,cts}`)
+ * for a plain literal `pageExtensions` array without executing repository code.
+ */
+export function extractNextPageExtensions(path: string, content: string): NextPageExtensionsResult {
+  const kind = scriptKindOf(path) ?? ts.ScriptKind.TS;
+  const sourceFile = parseSource(path, content, kind);
+
+  const reassigned = new Set<string>();
+  const collectReassignments = (node: ts.Node) => {
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(node.left)) {
+      reassigned.add(node.left.text);
+    } else if ((ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) && ts.isIdentifier(node.operand)) {
+      reassigned.add(node.operand.text);
+    }
+    ts.forEachChild(node, collectReassignments);
+  };
+  ts.forEachChild(sourceFile, collectReassignments);
+
+  const bindings = new Map<string, ts.Expression>();
+  const exportExprs: ts.Expression[] = [];
+  let hasDynamicDefaultFunction = false;
+
+  for (const stmt of sourceFile.statements) {
+    if (ts.isVariableStatement(stmt)) {
+      const isConst = (stmt.declarationList.flags & ts.NodeFlags.Const) !== 0;
+      for (const decl of stmt.declarationList.declarations) {
+        if (ts.isIdentifier(decl.name) && decl.initializer && (isConst || !reassigned.has(decl.name.text))) {
+          bindings.set(decl.name.text, decl.initializer);
+        }
+      }
+    } else if (ts.isExportAssignment(stmt)) {
+      exportExprs.push(stmt.expression);
+    } else if (ts.isFunctionDeclaration(stmt) && hasModifier(stmt, ts.SyntaxKind.DefaultKeyword)) {
+      hasDynamicDefaultFunction = true;
+    } else if (ts.isExpressionStatement(stmt) && ts.isBinaryExpression(stmt.expression)) {
+      const bin = stmt.expression;
+      if (bin.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(bin.left) && ts.isIdentifier(bin.left.expression)) {
+        const owner = bin.left.expression.text;
+        const prop = bin.left.name.text;
+        if ((owner === "module" && prop === "exports") || (owner === "exports" && prop === "default")) {
+          exportExprs.push(bin.right);
+        }
+      }
+    }
+  }
+
+  if (hasDynamicDefaultFunction || exportExprs.length !== 1) {
+    return {
+      status: "unreadable",
+      path,
+      reason: `Next config at ${path} uses a dynamic or non-standard export; pageExtensions cannot be read statically.`,
+    };
+  }
+
+  const target = resolveIdentifierExpr(exportExprs[0]!, bindings, new Set());
+  if (!target || !ts.isObjectLiteralExpression(target)) {
+    return {
+      status: "unreadable",
+      path,
+      reason: `Next config at ${path} uses a dynamic helper or non-object export; pageExtensions cannot be read statically.`,
+    };
+  }
+
+  return extractPageExtensionsFromObject(target, bindings, path, new Set());
+}
+
+export interface NextConfigMap {
+  configsByDir: Map<string, NextPageExtensionsResult>;
+  unreadable: { path: string; reason: string }[];
+}
+
+export function collectNextConfigs(contents: Map<string, string>): NextConfigMap {
+  const configsByDir = new Map<string, NextPageExtensionsResult>();
+  const unreadable: { path: string; reason: string }[] = [];
+  const configPaths = [...contents.keys()].filter(isNextConfigPath).sort();
+  for (const path of configPaths) {
+    const normalized = path.replace(/\\/g, "/");
+    const lastSlash = normalized.lastIndexOf("/");
+    const dir = lastSlash === -1 ? "" : normalized.slice(0, lastSlash);
+    const result = extractNextPageExtensions(normalized, contents.get(path) ?? "");
+    if (!configsByDir.has(dir)) {
+      configsByDir.set(dir, result);
+    }
+    if (result.status === "unreadable") {
+      unreadable.push({ path: result.path, reason: result.reason });
+    }
+  }
+  return { configsByDir, unreadable };
+}
+
+export function resolvePageExtensionsForPath(path: string, configMap: NextConfigMap): readonly string[] | undefined {
+  if (configMap.configsByDir.size === 0) return undefined;
+  const normalized = path.replace(/\\/g, "/");
+  let dir = normalized.includes("/") ? normalized.slice(0, normalized.lastIndexOf("/")) : "";
+  while (true) {
+    const hit = configMap.configsByDir.get(dir);
+    if (hit) {
+      if (hit.status === "configured") return hit.extensions;
+      if (hit.status === "unreadable") return LEGACY_NEXT_PAGE_EXTENSIONS;
+      return undefined;
+    }
+    if (dir === "") break;
+    const slash = dir.lastIndexOf("/");
+    dir = slash === -1 ? "" : dir.slice(0, slash);
+  }
+  return undefined;
+}
 
 function mapRouteSegment(segment: string): string {
   const optionalCatchAll = /^\[\[\.\.\.([^\]]+)\]\]$/.exec(segment);
@@ -604,9 +916,11 @@ function mapRouteSegment(segment: string): string {
 }
 
 /** Map Next.js App Router and Pages Router API files to route patterns (`[id]` -> `:id`, `[...s]` -> `:s+`, `[[...s]]` -> `:s*`). */
-export function toRoutePattern(path: string): string | null {
+export function toRoutePattern(path: string, pageExtensions?: readonly string[]): string | null {
   const normalized = path.replace(/\\/g, "/");
-  const match = APP_ROUTE_FILE.exec(normalized);
+  const matchers = routeFileMatchers(pageExtensions);
+  if (!matchers) return null;
+  const match = matchers.appFile.exec(normalized);
   if (match) {
     const middle = match[2] ?? "";
     const segments = middle
@@ -616,7 +930,7 @@ export function toRoutePattern(path: string): string | null {
       .map(mapRouteSegment);
     return `/${segments.join("/")}`;
   }
-  const pagesMatch = PAGES_API_FILE.exec(normalized);
+  const pagesMatch = matchers.pagesApiFile.exec(normalized);
   if (pagesMatch) {
     const segments = (pagesMatch[2] ?? "").split("/").filter(Boolean).map(mapRouteSegment);
     if (segments[segments.length - 1] === "index") {
@@ -642,12 +956,14 @@ function handlerName(statement: ts.Statement): { name: string; node: ts.Node }[]
 }
 
 /** Extract route definitions (pattern + exported HTTP methods) from route files. */
-export function extractRoute(path: string, content: string): RouteDef | null {
-  const pattern = toRoutePattern(path);
+export function extractRoute(path: string, content: string, pageExtensions?: readonly string[]): RouteDef | null {
+  const pattern = toRoutePattern(path, pageExtensions);
   if (pattern === null) return null;
   const normalized = path.replace(/\\/g, "/");
-  const isPagesApi = PAGES_API_FILE.test(normalized);
-  const isRouteFile = /(^|\/)route\.(tsx?|jsx?|mts|cts|mjs|cjs)$/.test(normalized);
+  const matchers = routeFileMatchers(pageExtensions);
+  if (!matchers) return null;
+  const isPagesApi = matchers.pagesApiFile.test(normalized);
+  const isRouteFile = matchers.appRouteFile.test(normalized);
   if (!isRouteFile && !isPagesApi) return null;
   const kind = scriptKindOf(path);
   const methods: string[] = [];

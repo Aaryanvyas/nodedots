@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { analyze } from "./index";
-import { extractFile, extractRoute, matchRoute, toRoutePattern } from "./extract";
+import { extractFile, extractNextPageExtensions, extractRoute, matchRoute, toRoutePattern } from "./extract";
 
 describe("extractFile", () => {
   it("ignores code that only appears in comments, strings, and templates", () => {
@@ -219,18 +219,165 @@ describe("extractRoute", () => {
     expect(route?.methodLines).toEqual({ GET: 2, POST: 3, PUT: 4 });
   });
 
-  it("reads App Router route files and Pages Router files with extended extensions", () => {
-    const appRoute = extractRoute("app/api/users/route.mts", "export async function GET() {}\n");
+  it("reads App Router route files and Pages Router files with extended extensions only when configured", () => {
+    expect(extractRoute("app/api/users/route.mts", "export async function GET() {}\n")).toBeNull();
+    expect(extractRoute("pages/api/users/index.cjs", "module.exports = function handler() {};\n")).toBeNull();
+
+    const extended = ["tsx", "ts", "jsx", "js", "mts", "cts", "mjs", "cjs"];
+    const appRoute = extractRoute("app/api/users/route.mts", "export async function GET() {}\n", extended);
     expect(appRoute?.route).toBe("/api/users");
     expect(appRoute?.methods).toEqual(["GET"]);
 
     const pagesRoute = extractRoute(
       "pages/api/users/index.cjs",
       "module.exports = function handler() {};\n",
+      extended,
     );
     expect(pagesRoute?.route).toBe("/api/users");
     // No method exports: apiMethodRule treats methods.length === 0 as handles everything.
     expect(pagesRoute?.methods).toEqual([]);
+  });
+
+  describe("next.config pageExtensions", () => {
+    it("uses default extensions when no next.config is present or pageExtensions is omitted", async () => {
+      const client = 'fetch("/api/ok");\nfetch("/api/stray");\nfetch("/api/mts-route");\n';
+      const noConfig = await analyze(
+        {
+          files: [
+            { path: "app/api/ok/route.ts", content: "export async function GET() {}\n" },
+            { path: "app/api/stray/route.mjs", content: "export async function GET() {}\n" },
+            { path: "pages/api/mts-route.mts", content: "export default function handler() {}\n" },
+            { path: "src/client.ts", content: client },
+          ],
+          changes: [{ path: "src/client.ts", base: null, head: client }],
+        },
+        { enrichment: false },
+      );
+      expect(noConfig.missing.filter((f) => f.ruleId === "API_ROUTE_001").map((f) => f.title).sort()).toEqual([
+        "No route matches /api/mts-route",
+        "No route matches /api/stray",
+      ]);
+      expect(noConfig.unknown).toHaveLength(0);
+
+      const defaultConfig = await analyze(
+        {
+          files: [
+            {
+              path: "next.config.ts",
+              content: "const nextConfig = { reactStrictMode: true };\nexport default nextConfig;\n",
+            },
+            { path: "app/api/ok/route.ts", content: "export async function GET() {}\n" },
+            { path: "app/api/stray/route.mjs", content: "export async function GET() {}\n" },
+            { path: "src/client.ts", content: 'fetch("/api/ok");\nfetch("/api/stray");\n' },
+          ],
+          changes: [{ path: "src/client.ts", base: null, head: 'fetch("/api/ok");\nfetch("/api/stray");\n' }],
+        },
+        { enrichment: false },
+      );
+      expect(defaultConfig.missing.filter((f) => f.ruleId === "API_ROUTE_001").map((f) => f.title)).toEqual([
+        "No route matches /api/stray",
+      ]);
+      expect(defaultConfig.unknown).toHaveLength(0);
+    });
+
+    it("reads a literal pageExtensions array from ESM, const-exported, and CJS Next configs", async () => {
+      expect(extractNextPageExtensions("next.config.mjs", 'export default { pageExtensions: ["ts", "mts"] };\n')).toEqual({
+        status: "configured",
+        extensions: ["mts", "ts"],
+        path: "next.config.mjs",
+      });
+      expect(
+        extractNextPageExtensions(
+          "next.config.ts",
+          'import type { NextConfig } from "next";\nconst nextConfig: NextConfig = { pageExtensions: ["tsx", "mdx"] };\nexport default nextConfig;\n',
+        ),
+      ).toEqual({
+        status: "configured",
+        extensions: ["tsx", "mdx"],
+        path: "next.config.ts",
+      });
+      expect(
+        extractNextPageExtensions("next.config.js", 'module.exports = { pageExtensions: ["js", "jsx", "mjs"] };\n'),
+      ).toEqual({
+        status: "configured",
+        extensions: ["jsx", "mjs", "js"],
+        path: "next.config.js",
+      });
+
+      const client = 'fetch("/api/only-mts");\nfetch("/api/unlisted-js");\n';
+      const report = await analyze(
+        {
+          files: [
+            { path: "next.config.mjs", content: 'export default { pageExtensions: ["mts"] };\n' },
+            { path: "app/api/only-mts/route.mts", content: "export async function GET() {}\n" },
+            { path: "pages/api/unlisted-js.js", content: "export default function handler() {}\n" },
+            { path: "src/client.ts", content: client },
+          ],
+          changes: [{ path: "src/client.ts", base: null, head: client }],
+        },
+        { enrichment: false },
+      );
+      expect(report.missing.filter((f) => f.ruleId === "API_ROUTE_001").map((f) => f.title)).toEqual([
+        "No route matches /api/unlisted-js",
+      ]);
+      expect(report.unknown).toHaveLength(0);
+    });
+
+    it("strips multi-dot custom pageExtensions suffixes like page.tsx and api.ts", async () => {
+      const custom = ["page.tsx", "api.ts"];
+      expect(toRoutePattern("pages/api/users.api.ts", custom)).toBe("/api/users");
+      expect(toRoutePattern("pages/api/users/index.api.ts", custom)).toBe("/api/users");
+      expect(toRoutePattern("app/dashboard/page.page.tsx", custom)).toBe("/dashboard");
+      expect(toRoutePattern("app/api/orders/route.api.ts", custom)).toBe("/api/orders");
+      expect(toRoutePattern("pages/api/users.ts", custom)).toBeNull();
+
+      const client = 'fetch("/api/users");\nfetch("/api/orders");\nfetch("/api/plain");\n';
+      const report = await analyze(
+        {
+          files: [
+            { path: "next.config.ts", content: 'export default { pageExtensions: ["page.tsx", "api.ts"] };\n' },
+            { path: "pages/api/users.api.ts", content: "export default function handler() {}\n" },
+            { path: "app/api/orders/route.api.ts", content: "export async function GET() {}\n" },
+            { path: "pages/api/plain.ts", content: "export default function handler() {}\n" },
+            { path: "src/client.ts", content: client },
+          ],
+          changes: [{ path: "src/client.ts", base: null, head: client }],
+        },
+        { enrichment: false },
+      );
+      expect(report.missing.filter((f) => f.ruleId === "API_ROUTE_001").map((f) => f.title)).toEqual([
+        "No route matches /api/plain",
+      ]);
+      expect(report.unknown).toHaveLength(0);
+    });
+
+    it("keeps legacy route behavior and emits an Unknown when pageExtensions cannot be read statically", async () => {
+      const unreadableConfigs = [
+        { path: "next.config.mjs", content: 'import withMDX from "@next/mdx";\nexport default withMDX({ pageExtensions: ["ts", "mdx"] });\n' },
+        { path: "next.config.ts", content: 'import { baseConfig } from "./base";\nexport default { ...baseConfig };\n' },
+        { path: "next.config.ts", content: 'const ext = ["ts"];\nexport default { pageExtensions: [...ext, "mdx"] };\n' },
+        { path: "next.config.js", content: "module.exports = { pageExtensions: getExtensions() };\n" },
+      ];
+      for (const cfg of unreadableConfigs) {
+        const res = extractNextPageExtensions(cfg.path, cfg.content);
+        expect(res.status).toBe("unreadable");
+      }
+
+      const client = 'fetch("/api/legacy-mjs");\n';
+      const report = await analyze(
+        {
+          files: [
+            { path: "next.config.mjs", content: 'import withMDX from "@next/mdx";\nexport default withMDX({ pageExtensions: ["ts", "mdx"] });\n' },
+            { path: "app/api/legacy-mjs/route.mjs", content: "export async function GET() {}\n" },
+            { path: "src/client.ts", content: client },
+          ],
+          changes: [{ path: "src/client.ts", base: null, head: client }],
+        },
+        { enrichment: false },
+      );
+      expect(report.missing.filter((f) => f.ruleId === "API_ROUTE_001")).toHaveLength(0);
+      expect(report.unknown.some((u) => u.paths.includes("next.config.mjs") && u.detail.includes("pageExtensions"))).toBe(true);
+    });
   });
 
   it("matches single dynamic, catch-all, and optional catch-all route segments", async () => {

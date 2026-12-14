@@ -15,7 +15,9 @@ import {
 } from "./eligibility";
 import {
   extractFile,
+  collectNextConfigs,
   extractRoute,
+  resolvePageExtensionsForPath,
   parseEnvExample,
   parsePrisma,
 } from "./extract";
@@ -155,10 +157,11 @@ export async function analyze(input: AnalysisInput, options: AnalyzeOptions = {}
       const content = headContents.get(path) ?? "";
       return parsePrisma(path, content).enums;
     });
+  const nextConfigs = collectNextConfigs(headContents);
   const routes = [...head.keys()]
     .map((path) => {
       const content = headContents.get(path) ?? "";
-      return extractRoute(path, content);
+      return extractRoute(path, content, resolvePageExtensionsForPath(path, nextConfigs));
     })
     .filter((route): route is NonNullable<typeof route> => route !== null);
 
@@ -265,6 +268,13 @@ export async function analyze(input: AnalysisInput, options: AnalyzeOptions = {}
         paths: [path],
       });
     }
+  }
+  for (const unreadable of nextConfigs.unreadable) {
+    unknown.push({
+      category: "dynamic",
+      detail: unreadable.reason,
+      paths: [unreadable.path],
+    });
   }
   if (unresolvedImports.length > 0) {
     const bySpecifier = new Map<string, string[]>();
