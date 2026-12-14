@@ -5,6 +5,19 @@ export const metadata = pageMetadata("/resources/changelog", "NodeDots Changelog
 
 const releases = [
   {
+    version: "0.3.1",
+    date: "14 December 2026",
+    summary: "Fewer false findings and one breakage that used to go unseen. Every fix came from a first-time contributor. Thank you, monchorox, Furox-Art, flaviomartil, and Aaryanvyas.",
+    notes: [
+      "API_METHOD_001 no longer reports HEAD requests to routes that export GET, or OPTIONS requests to any route. Next.js answers both on its own.",
+      "Catch-all ([...slug]) and optional catch-all ([[...slug]]) route segments match the URLs they serve, so fetches to them no longer trigger API_ROUTE_001.",
+      "Recognizes Pages Router API routes in pages/api and src/pages/api.",
+      "EXPORT_BREAKAGE_001 follows removed exports through export * barrel files to the files that import them by name.",
+      "A removed default export is not reported through export *, which never forwards default. A barrel that also re-exports a local file that can't be resolved puts the import under Unknown instead of reporting a break.",
+      "The GitHub Action runs 0.3.1 by default.",
+    ],
+  },
+  {
     version: "0.3.0",
     date: "12 December 2026",
     summary: "The first release with outside contributions. Thank you, Numxhaux and oladosuabayomi.",

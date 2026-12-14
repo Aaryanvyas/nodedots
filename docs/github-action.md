@@ -49,7 +49,7 @@ is skipped.
 
 | Input | Default | Meaning |
 | --- | --- | --- |
-| `version` | `0.3.0` | Exact `nodedots` CLI version to run. |
+| `version` | `0.3.1` | Exact `nodedots` CLI version to run. |
 | `fail-on` | `none` | Fail the step when a finding reaches `high`, `medium`, or `low`. Uncertain findings never fail it. |
 | `require-full` | `false` | Fail the step (exit 3) when coverage is incomplete or findings were withheld. |
 | `env-example` | Auto-detected | Repository-relative inventory that new environment variables are checked against. See the [CLI inventory order](../packages/cli/README.md). |

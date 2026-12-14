@@ -9,7 +9,7 @@ set -euo pipefail
 
 fail() { echo "::error title=NodeDots::$1"; exit 2; }
 
-version="${NODEDOTS_VERSION:-0.3.0}"
+version="${NODEDOTS_VERSION:-0.3.1}"
 fail_on="${NODEDOTS_FAIL_ON:-none}"
 require_full="${NODEDOTS_REQUIRE_FULL:-false}"
 env_example="${NODEDOTS_ENV_EXAMPLE:-}"
@@ -17,7 +17,7 @@ directory="${NODEDOTS_WORKING_DIRECTORY:-.}"
 summary="${NODEDOTS_SUMMARY:-true}"
 event="${NODEDOTS_EVENT:-}"
 
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]] || fail "version must be an exact version such as 0.3.0."
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]] || fail "version must be an exact version such as 0.3.1."
 [[ "$fail_on" =~ ^(none|high|medium|low)$ ]] || fail "fail-on must be none, high, medium, or low."
 [[ "$require_full" =~ ^(true|false)$ ]] || fail "require-full must be true or false."
 [[ "$summary" =~ ^(true|false)$ ]] || fail "summary must be true or false."
