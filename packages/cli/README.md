@@ -59,11 +59,11 @@ Each finding is produced by one of the deterministic rules below (reported as `r
 
 | Rule ID | Trigger | Severity | Example |
 | --- | --- | --- | --- |
-| `API_METHOD_001` | A same-origin `fetch()` call uses an HTTP method that the matching Next.js route does not export. | `high` | `fetch("/api/users", { method: "DELETE" })` when `app/api/users/route.ts` only exports `GET` and `POST`. |
-| `API_ROUTE_001` | A same-origin `fetch("/...")` call targets a path with no matching parsed Next.js route. | `medium` | `fetch("/api/invoices")` after renaming or removing `app/api/invoices/route.ts`. |
+| `API_METHOD_001` | A same-origin `fetch()` call uses an HTTP method that the matching Next.js route does not export. `OPTIONS`, and `HEAD` on a route that exports `GET`, count as handled, as they do in Next.js. | `high` | `fetch("/api/users", { method: "DELETE" })` when `app/api/users/route.ts` only exports `GET` and `POST`. |
+| `API_ROUTE_001` | A same-origin `fetch("/...")` call targets a path with no matching parsed Next.js route (App Router `route` files or Pages Router `pages/api/` files). Dynamic, catch-all, and optional catch-all segments match. | `medium` | `fetch("/api/invoices")` after renaming or removing `app/api/invoices/route.ts`. |
 | `AUTH_BOUNDARY_001` | A change touches a file on an authentication or authorization boundary (`middleware`, `auth`, `session`, `permission`, or `role`). | `high` | Editing `src/middleware.ts` or `lib/auth.ts`, flagging it for manual review of session and access checks. |
 | `ENV_EXAMPLE_001` | A changed file introduces a new literal environment variable absent from the env inventory (the first of `.env.example`, `.env.sample`, `.env.template`, `.env.local.example`, `.env.defaults` found at the repository root, or the file given with `--env-example`). | `medium` | Adding `process.env.CLERK_SECRET_KEY` in `lib/auth.ts` without adding `CLERK_SECRET_KEY` to `.env.example`. |
-| `EXPORT_BREAKAGE_001` | A changed file removes or renames an export that another file still imports by name. | `high` | Removing `getCustomer` from `lib/billing.ts` while `app/checkout/page.tsx` still imports `{ getCustomer }`. |
+| `EXPORT_BREAKAGE_001` | A changed file removes or renames an export that another file still imports by name, directly or through `export *` barrel files. | `high` | Removing `getCustomer` from `lib/billing.ts` while `app/checkout/page.tsx` still imports `{ getCustomer }`. |
 | `PRISMA_ENUM_001` | A string option list in code overlaps a parsed Prisma `enum` but disagrees with its allowed values. | `high` | Adding `OWNER` to `enum Role` in `prisma/schema.prisma` while a UI list still has `["ADMIN", "MEMBER"]`. |
 | `TEST_COVERAGE_001` | A non-framework file adds or modifies a runtime value export with no test file importing it. | `medium` (modified) / `low` (added) | Changing `calculateTax` in `lib/tax.ts` when no test file imports `lib/tax.ts`. |
 

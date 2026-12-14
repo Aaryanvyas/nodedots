@@ -4,7 +4,7 @@ import type { ImpactReport } from "@nodedots/engine/types";
 import { snapshot } from "./git";
 import { CliError, help, parseOptions, type Options } from "./options";
 import { renderGithub, renderMarkdown } from "./render";
-export const version = "0.3.0";
+export const version = "0.3.1";
 export function exitCode(report: ImpactReport, options: Options) {
     if (options.requireFull && (report.coverage.completeness !== "full" || report.coverage.totalCandidates > report.coverage.publishedFindings))
         return 3;
