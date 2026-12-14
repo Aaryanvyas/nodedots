@@ -351,6 +351,49 @@ export default function Page() {
   );
 }
 
+export function exportBarrelAmbiguous(): AnalysisInput {
+  return toInput(
+    [
+      {
+        path: "lib/a.ts",
+        base: "export const one = 1;\nexport const foo = 2;\n",
+        head: "export const one = 1;\n",
+      },
+      {
+        path: "lib/b.ts",
+        base: "export const foo = 10;\n",
+        head: "export const foo = 10;\n",
+      },
+      {
+        path: "lib/c.ts",
+        base: "export const foo = 20;\n",
+        head: "export const foo = 20;\n",
+      },
+      {
+        path: "lib/sub/index.ts",
+        base: 'export * from "../b";\nexport * from "../c";\n',
+        head: 'export * from "../b";\nexport * from "../c";\n',
+      },
+      {
+        path: "lib/outer/index.ts",
+        base: 'export * from "../a";\nexport * from "../sub";\n',
+        head: 'export * from "../a";\nexport * from "../sub";\n',
+      },
+    ],
+    [
+      {
+        path: "app/page.tsx",
+        content: `import { foo } from "../lib/outer";
+
+export default function Page() {
+  return foo;
+}
+`,
+      },
+    ],
+  );
+}
+
 export function apiContracts(): AnalysisInput {
   return toInput(
     [

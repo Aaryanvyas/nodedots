@@ -360,6 +360,56 @@ export function exportBreakageRule(
     closures.set(start, closure);
     return closure;
   };
+  // ES module effective exports on `head`: explicit exports win, and names
+  // provided by two different leaf modules via `export *` are ambiguous so
+  // they are not exported through that barrel.
+  const AMBIGUOUS = Symbol("ambiguous");
+  const effectiveCache = new Map<string, Map<string, string>>();
+  const computeEffectiveExports = (
+    modPath: string,
+    visiting: Set<string>,
+  ): { map: Map<string, string>; hitCycle: boolean } => {
+    const cached = effectiveCache.get(modPath);
+    if (cached) return { map: cached, hitCycle: false };
+
+    const own = new Map<string, string>();
+    for (const exp of ctx.head.get(modPath)?.exports ?? []) {
+      own.set(importName(exp), modPath);
+    }
+
+    const viaStar = new Map<string, string | typeof AMBIGUOUS>();
+    let hitCycle = false;
+    visiting.add(modPath);
+    for (const { resolved: target } of starTargets.get(modPath) ?? []) {
+      if (!target) continue;
+      if (visiting.has(target)) {
+        hitCycle = true;
+        continue;
+      }
+      const child = computeEffectiveExports(target, visiting);
+      if (child.hitCycle) hitCycle = true;
+      for (const [name, origin] of child.map) {
+        if (name === "default" || own.has(name)) continue;
+        const prev = viaStar.get(name);
+        if (prev === undefined) {
+          viaStar.set(name, origin);
+        } else if (prev !== origin) {
+          viaStar.set(name, AMBIGUOUS);
+        }
+      }
+    }
+    visiting.delete(modPath);
+
+    const effective = new Map<string, string>(own);
+    for (const [name, origin] of viaStar) {
+      if (origin !== AMBIGUOUS) effective.set(name, origin);
+    }
+    if (!hitCycle) effectiveCache.set(modPath, effective);
+    return { map: effective, hitCycle };
+  };
+  const effectiveExportsOf = (modPath: string): Map<string, string> =>
+    computeEffectiveExports(modPath, new Set()).map;
+
   for (const change of ctx.changes) {
     const baseFile = ctx.base.get(change.path);
     if (!baseFile || baseFile.exports.length === 0) continue;
@@ -395,17 +445,9 @@ export function exportBreakageRule(
         if (named.names.includes("*") || named.names.length === 0) {
           inconclusive.push({ path: importerPath, line: named.line });
         } else {
+          const effectiveExports = viaBarrel ? effectiveExportsOf(resolved as string) : null;
           const hit = named.names.filter(
-            (name) =>
-              effectiveRemoved.includes(name) &&
-              !(viaBarrel &&
-                // The barrel's own exports (explicit re-exports, own declarations) and
-                // every other module behind it still provide the name.
-                [resolved as string, ...viaBarrel].some(
-                  (other) =>
-                    other !== change.path &&
-                    (ctx.head.get(other)?.exports ?? []).some((exp) => importName(exp) === name),
-                )),
+            (name) => effectiveRemoved.includes(name) && !(effectiveExports && effectiveExports.has(name)),
           );
           if (hit.length > 0) {
             // A barrel with an unresolved local edge may still get the removed name from that file.
