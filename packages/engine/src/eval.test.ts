@@ -11,6 +11,7 @@ import {
   authMigration,
   envVar,
   exportBarrel,
+  exportBarrelAmbiguous,
   exportBarrelDefault,
   exportBarrelPartlyResolved,
   exportBarrelStillProvided,
@@ -87,6 +88,12 @@ const CASES: EvalCase[] = [
     allowedHigh: [],
   },
   {
+    name: "export-barrel-ambiguous",
+    input: exportBarrelAmbiguous,
+    expected: ["EXPORT_BREAKAGE_001"],
+    allowedHigh: [],
+  },
+  {
     name: "api-contracts",
     input: apiContracts,
     expected: ["API_METHOD_001", "API_ROUTE_001"],
@@ -135,6 +142,13 @@ describe("fixture eval", () => {
     const report = await analyze(exportBarrelPartlyResolved());
     expect(report.missing.filter((f) => f.ruleId === "EXPORT_BREAKAGE_001")).toEqual([]);
     expect(report.unknown.length).toBeGreaterThan(0);
+  });
+
+  it("export-barrel-ambiguous: conflicting star targets do not hide removed export from outer barrel", async () => {
+    const report = await analyze(exportBarrelAmbiguous());
+    const breakages = report.missing.filter((f) => f.ruleId === "EXPORT_BREAKAGE_001");
+    expect(breakages).toHaveLength(1);
+    expect(breakages[0].evidence[0].path).toBe("app/page.tsx");
   });
 
   it("export-barrel-default: star barrel ignores default while direct default import still fails", async () => {
