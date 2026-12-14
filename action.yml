@@ -7,7 +7,7 @@ branding:
 inputs:
   version:
     description: Version of the nodedots CLI to run from npm.
-    default: "0.3.0"
+    default: "0.3.1"
   fail-on:
     description: Fail the step when a finding reaches this severity (none, high, medium, low).
     default: none

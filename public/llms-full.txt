@@ -14,7 +14,7 @@ NodeDots traces a code change through the code, configuration, and tests it touc
 | GitHub Action | The same check on every pull request, with inline annotations and a job summary | `uses: xukobong/nodedots@main` |
 
 - Price: free. License: Apache 2.0. Source: https://github.com/xukobong/nodedots
-- npm package: `nodedots`, version 0.3.0 (12 December 2026). The first public release was 0.2.0 on 10 December 2026.
+- npm package: `nodedots`, version 0.3.1 (14 December 2026). The first public release was 0.2.0 on 10 December 2026.
 - Languages: TypeScript and JavaScript, plus selected Prisma schema, environment-variable, and test-import patterns.
 - Requirements: Node.js 22 or later and Git. Release checks pass on Linux, macOS, and Windows with Node 22, 24, and 26.
 - Output: text, JSON, Markdown, or GitHub annotations. Optional `--fail-on high|medium|low` and `--require-full` policies.
